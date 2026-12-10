@@ -1,0 +1,762 @@
+# 3.2 颜色恒常感知计算 —— 复习整理
+
+> 来源：《底层视觉II：相机标定与颜色感知 —— 颜色恒常感知计算》（李兵，中科院自动化所 / 多模态人工智能系统全国重点实验室，MAIS），共 45 页。
+> 本笔记按 PPT 最后一页「小结」的四大板块组织，即老师的出题骨架。
+
+## 考试范围总览（PPT 第 45 页原话）
+
+1. **颜色恒常感知计算概述**：色温、朗伯特模型、对角模型
+2. **单光照颜色恒常性算法**：评价指标、数据集、统计方法、学习方法
+3. **多光照颜色恒常性算法**：数据集、扩展方法、特定方法
+4. **任务扩展**：水下图像颜色恢复、阴影去除
+
+---
+
+# 一、颜色恒常感知计算概述
+
+## 1.1 知觉恒常性
+
+**定义**：当客观条件在一定范围内改变时，我们的知觉映象在相当程度上却保持着它的稳定性。
+
+**四个主要成分**：
+
+| 类型 | 说明 |
+|---|---|
+| 亮度恒常性 | 光照强度变化时，对表面明度的知觉保持稳定 |
+| **颜色恒常性** | 光照颜色变化时，对表面颜色的知觉保持稳定 |
+| 形状恒常性 | 视角变化时，对物体形状的知觉保持稳定 |
+| 大小恒常性 | 距离变化时，对物体大小的知觉保持稳定 |
+
+## 1.2 颜色恒常性（Color Constancy）
+
+**定义（建议背原句）**：当照射物体表面的颜色光发生变化时，人们对该物体表面颜色的知觉仍然保持不变的知觉特性。
+
+**颜色恒常感知计算的目的（必考）**：消除光照颜色对图像的影响，从而得到物体表面**与光照无关**的颜色特性。
+
+**经典现象例子**：
+
+- 「裙子是什么颜色？」——白金 / 蓝黑之争，本质是大脑对光照做了不同的恒常性假设。
+- 「草莓蛋糕图中没有红色像素」——图像里实际不含红色像素，但大脑自动做了颜色恒常校正，所以看起来是红的。
+
+## 1.3 白平衡（White Balance）
+
+**定义**：与人类视觉中的颜色恒常类似，相机具有适应环境照明的机制，即**去除色偏**的过程被称为白平衡。
+
+- 正常的相机白平衡需要考虑光源的**色温**，即白光的相对暖度或冷度。
+- 数码相机在**自动白平衡（Auto-White Balance, AWB）**方面仍然面临着巨大的挑战。
+- 典型失败案例：色偏图像（Color Cast）→ 日光白平衡（Daylight WB）修正后正常；自动白平衡 vs 自定义白平衡的差异。
+
+## 1.4 色温
+
+**定义**：色温是一种温度衡量方法。黑体在被加热到不同的温度时会发出不同颜色的光，其物体呈现为不同颜色。
+
+**黑体受热颜色演变**：由黑 → 变红 → 转黄 → 发白 → 最后发出蓝色光。
+
+> **易错点（PPT 标红）**：**红色色温最低，蓝色色温最高**（与日常认知相反）。
+
+**参考数值**：
+
+| 光源 | 色温 |
+|---|---|
+| 烛光 / 白炽灯 | 约 1800K |
+| 暖白光 | 约 4000K |
+| **标准白光（最常见的白光日光灯色温）** | **6500 K** |
+| 阴天 / 蓝天 | 8000K ~ 16000K |
+
+佳能相机内置白平衡模式：自动（AWB）、日光、阴影、阴天、钨丝灯、白色荧光灯、闪光灯、用户自定义。同一场景不同色温下的成像效果差别很大。
+
+## 1.5 自动白平衡在 ISP 中的位置（流程图）
+
+**Pipeline for sRGB (JPEG)**：
+
+```
+镜头(Lens)
+  → 带彩色滤波阵列的传感器 Sensor with CFA (CCD/CMOS)
+  → Gain Control / A-D Converter / Possible LUT
+     (AFE - Analog Front End, Sensor related processing)
+  → ★ White Balance ★   ← 白平衡模块在此
+  → CFA Demosaicing（去马赛克）
+  → Noise Reduction / Sharpening（降噪/锐化）
+  → Color Space Transform + Color Preferences
+  → Tone Reproduction（色调再现）
+  → JPEG Compression
+  → Exif File Info
+  → Save to storage
+```
+
+**记忆要点**：AWB 位于**模拟前端之后、去马赛克之前**。也就是说白平衡作用在**原始 CFA 域 / 线性域**上。
+
+## 1.6 朗伯特反射模型（Lambertian Reflectance Model）★必考
+
+**定义**：又称理想漫反射模型，是对不光滑表面的一种理想化的近似，是大多数辐射度方法的基础。
+
+**核心假设（标红）**：朗伯特模型假设在**所有方向上的反射光线强度相同**，它**不随入射方向或观测方向的改变而改变**。
+
+**图像成像过程的三个影响因素**：
+
+1. 成像时场景所处**光照条件**
+2. **物体**的**反射率**
+3. 成像设备的**感光系数**
+
+**图像成像模型**：
+
+$$
+f(X) = \int_{\omega} e(\lambda)\, S(X, \lambda)\, c(\lambda)\, d\lambda
+$$
+
+| 符号 | 含义 |
+|---|---|
+| $\omega$ | 可见光波长范围 |
+| $\lambda$ | 光谱波长 |
+| $S(X,\lambda)$ | 场景中 $X$ 处物体表面的反射率 |
+| $e(\lambda)$ | 光源的光谱分布 |
+| $c(\lambda)$ | 成像设备的感光函数 |
+| $f(X)$ | 图像上 $X$ 处的响应值 |
+
+**只记录光照颜色**（假设不考虑物体反射）时，光照颜色表示为：
+
+$$
+\mathbf{e} = \int_{\omega} e(\lambda)\, c(\lambda)\, d\lambda
+$$
+
+> **为什么白平衡是病态（ill-posed）问题**：在整个成像过程中，$e(\lambda)$ 和 $c(\lambda)$ 都无法进行定量描述，因此白平衡矫正是一个**病态的问题**；在没有进一步假设和限定条件下，图像的光照估计问题是**不可解**的。
+>
+> 这句话是所有后续算法「为什么必须加假设」的总开关，论述题可以拿它开篇。
+
+## 1.7 Von Kries 模型（对角模型）★必考
+
+**作用**：实现不同光照下图像颜色之间的转换，可以将已知任意光照下的图像矫正到标准白光下。
+
+**公式**：
+
+$$
+\mathbf{f}^c = D^{u,c}\,\mathbf{f}^u =
+\begin{bmatrix}
+R^c / R^u & 0 & 0 \\
+0 & G^c / G^u & 0 \\
+0 & 0 & B^c / B^u
+\end{bmatrix}
+\mathbf{f}^u
+$$
+
+| 符号 | 含义 |
+|---|---|
+| $\mathbf{f}^c = [R^c, G^c, B^c]$ | 标准白光颜色 |
+| $\mathbf{f}^u = [R^u, G^u, B^u]$ | 已知光照颜色 |
+| $D^{u,c}$ | 对角矩阵 |
+
+**要点**：对三个颜色通道**独立缩放**，因此称为「对角模型」；这本质上就是白平衡的实现形式。适用于窄带传感器近似（即假设每个通道的响应只由单一波长决定）。
+
+---
+
+# 二、单光照颜色恒常性算法
+
+## 2.1 评价指标 —— 角度误差 ★必背公式
+
+**为什么用角度误差**：
+
+- 由于颜色恒常性计算更多关注的是**光照色度**，而非光照**强度**；
+- 在误差度量时，关注估计光照与真实光照之间的**向量方向差异**。
+
+**公式**：
+
+$$
+E_a = \text{angular}(\mathbf{e}_a, \mathbf{e}_e)
+= \cos^{-1}\!\left(
+\frac{(R_a, G_a, B_a) \cdot (R_e, G_e, B_e)}
+{\sqrt{R_a^2 + G_a^2 + B_a^2} \times \sqrt{R_e^2 + G_e^2 + B_e^2}}
+\right) \times \frac{180^\circ}{\pi}
+$$
+
+| 符号 | 含义 |
+|---|---|
+| $\mathbf{e}_a = (R_a, G_a, B_a)$ | **真实**光照值 |
+| $\mathbf{e}_e = (R_e, G_e, B_e)$ | **估计**光照值 |
+| $\cos^{-1}$ | 反余弦函数 |
+
+**理想情况**：$E_a = 0$，此时估计光照色度与真实光照色度完全一致。
+
+**常见汇报方式**：中位角度误差（Median Angular Error）、平均角度误差、三分位数/四分位数误差。
+
+## 2.2 单光照数据集（四个必记）
+
+| 数据集 | 规模 | 真值获取方式 / 特点 |
+|---|---|---|
+| **SFU Lab** | 30 个场景 × 11 种不同光照，共 **321 张** | 每张图像包含对应的真实光照值。提出者 Brian Funt（SFU，Marr Prize 得主） |
+| **SFU Grey-ball** | 室内/外场景，Sony VX-2000 摄像机拍摄，共 **11000 张** | 将一个**灰色小球固定在数字摄像机上**，通过支架与相机相连，使小球一直出现在观察视野中，**通过灰色小球获得场景光照的颜色** |
+| **NUS-8** | **1736 张**，8 个不同相机各约 210 张 | 每张图像中包含一个**色卡**用来获取光源真实颜色，同时提供**色卡在图像中的位置信息** |
+| **Color Checker**（Gehler-Shi） | **568 张**，室内外自然场景 | 由 Gehler-Shi 等人提出，用两台高质量相机（**Canon 5D** 和 **Canon 1D**）采集的**高质量线性图像**，每张图像人为放置色卡，同时提供色卡位置信息 |
+
+**SFU Grey-ball 的室外场景覆盖**：北美范库弗峰、英国的哥伦比亚、斯科特溪谷、亚利桑那州等；图像都是从包含上述场景的**近 2 小时视频片断**中提取的。
+
+**NUS-8 的八个相机**：Panasonic GX1、Nikon D5200、Canon 600D、Fujifilm XM1、Olympus EPL6、Samsung NX2000、Canon 1DsMkIII、Sony A57。
+
+> 记忆主线：**SFU Lab** = 受控多光源小规模；**Grey-ball** = 大规模自然场景 + 灰球在线标定；**NUS-8** = 跨相机泛化 + 色卡；**Color Checker** = 高质量线性 RAW + 色卡。
+
+## 2.3 统计方法 ★本节最可能出大题
+
+> 四个方法是一条**假设逐步减弱**的线：从「平均反射无色差」到「平均反射**差**无色差」。每个方法都要能写出 **假设 + 公式 + 局限** 三件套。
+
+### ① Grey World 算法（灰度世界）
+
+**假设（标红）**：一幅包含**丰富颜色**的场景图像中，所有物理表面的**平均反射是无色差的**，即在 RGB 三个颜色通道下，场景中对三个颜色通道的平均反射率是相同的，趋于同一个灰度 $k$。
+
+**推导**：
+
+$$
+\frac{\int S(X,\lambda)\,dX}{\int dX} = k
+$$
+
+$$
+\frac{\int f(X)\,dX}{\int dX}
+= \frac{\displaystyle\int_\omega \iint e(\lambda)S(X,\lambda)c(\lambda)\,d\lambda\,dX}{\int dX}
+= \int_\omega e(\lambda)\left(\frac{\int S(X,\lambda)\,dX}{\int dX}\right)c(\lambda)\,d\lambda
+= k\int_\omega e(\lambda)c(\lambda)\,d\lambda = k\,\mathbf{e}
+$$
+
+**结论**：图像三通道的均值 $\propto$ 光照颜色，除以均值即可完成白平衡。
+
+**局限**：要求场景颜色足够丰富。若场景被单一颜色主导（大片蓝天、草地、红墙），假设失效，会出现明显色偏。
+
+### ② White Patch 算法（Max-RGB）
+
+**假设（标红）**：一幅图像中，RGB 颜色通道的**最大响应是由场景中的白色表面引起的**。由于白色表面能够完全反映出场景光照颜色，因此 RGB 三个颜色通道的**最大值**将被用作图像的光照颜色。
+
+**算法**：取图像中每个颜色通道的**最大响应**，max 操作分别对三个颜色通道**独立**进行。
+
+$$
+\max_X f(X) = \left(\max_X R(X),\ \max_X G(X),\ \max_X B(X)\right)
+$$
+
+**局限（标红）**：根据 White Patch 假设，场景中**至少存在一个白色像素点**，该算法的矫正结果才能获得较高的准确度，然而该条件在实际情况中**很难满足**。
+
+> 参考文献：*The Rehabilitation of MaxRGB*, B. Funt, 2010.
+
+### ③ Shades of Grey 算法（SoG）
+
+**核心思想**：利用 **Minkowski-norm（闵可夫斯基范数）代替简单的求平均**。
+
+$$
+\left(\frac{\int (f(X))^p\,dX}{\int dX}\right)^{1/p} = k\,\mathbf{e}
+$$
+
+**两个退化关系（必背）**：
+
+$$
+p = 1 \;\Rightarrow\; \text{SoG} \to \text{Grey World}
+$$
+
+$$
+p = \infty \;\Rightarrow\; \text{SoG} \to \text{White Patch}
+$$
+
+> 洞察：Grey World 和 White Patch 并非两个孤立方法，而是同一个参数族 $p$ 的两个端点。$p$ 越大，越偏向相信「最亮的少数像素」；$p$ 越小，越偏向「全体平均」。
+
+### ④ Grey Edge 算法
+
+**假设（标红）**：一幅包含丰富颜色的场景图像中，所有物理表面的**平均反射差是无色差的**。
+
+> Grey Edge assumes that the average of the reflectance **differences** in a scene is achromatic. The average of **local spatial image derivatives** represents the illuminant color signal.
+
+**推导**：
+
+$$
+\frac{\int |S_X(X,\lambda)|\,dX}{\int dX} = k
+$$
+
+$$
+\frac{\int |f_X(X)|\,dX}{\int dX}
+= \frac{1}{\int dX}\iint_\omega e(\lambda)|S_X(X,\lambda)|c(\lambda)\,d\lambda\,dX
+$$
+
+$$
+= \int_\omega e(\lambda)\left(\frac{\int |S_X(X,\lambda)|\,dX}{\int dX}\right)c(\lambda)\,d\lambda
+= k\int_\omega e(\lambda)c(\lambda)\,d\lambda = k\,\mathbf{e}
+$$
+
+**通用形式**：
+
+$$
+\left(\int \left|\frac{\partial^n f^\sigma(X)}{\partial X^n}\right|^p dX\right)^{1/p} = k\,\mathbf{e}^{\,n,p,\sigma}
+$$
+
+其中 $n$ 为微分阶数，$p$ 为 Minkowski 范数阶数，$\sigma$ 为高斯平滑尺度。
+
+### 五个方法的统一参数表（必须会读、会解释）
+
+| 方法 | 光照估计 | 表达式 |
+|---|---|---|
+| Grey World | $\mathbf{e}^{0,1,0}$ | $\left(\int f(X)\,dX\right) = k\mathbf{e}$ |
+| Max-RGB | $\mathbf{e}^{0,\infty,0}$ | $\left(\int \lvert f(X)\rvert^\infty dX\right)^{1/\infty} = k\mathbf{e}$ |
+| Shades of Grey | $\mathbf{e}^{0,p,0}$ | $\left(\int \lvert f(X)\rvert^p dX\right)^{1/p} = k\mathbf{e}$ |
+| General Grey World | $\mathbf{e}^{0,p,\sigma}$ | $\left(\int \lvert f^\sigma(X)\rvert^p dX\right)^{1/p} = k\mathbf{e}$ |
+| 1st Order Grey Edge | $\mathbf{e}^{1,p,\sigma}$ | $\left(\int \lvert f_X^\sigma(X)\rvert^p dX\right)^{1/p} = k\mathbf{e}$ |
+| max Edge | $\mathbf{e}^{1,\infty,\sigma}$ | $\left(\int \lvert f_X^\sigma(X)\rvert^{p\to\infty} dX\right)^{1/p} = k\mathbf{e}$ |
+| 2nd Order Grey Edge | $\mathbf{e}^{2,p,\sigma}$ | $\left(\int \lvert f_{XX}^\sigma(X)\rvert^p dX\right)^{1/p} = k\mathbf{e}$ |
+
+**三个上标的含义**：$n$ = 微分阶数（0=原始像素，1=一阶导数/边缘，2=二阶导数），$p$ = Minkowski 范数阶数（1=算术平均，∞=最大值），$\sigma$ = 高斯平滑尺度。
+
+> **思考题（PPT 标红提问）：「为什么边缘（Edge）更好？」**
+>
+> 答题要点：
+> 1. **分离性**：在朗伯特模型下，光照 $e(\lambda)$ 在空间上是**缓变的低频量**，而物体表面反射率 $S(X,\lambda)$ 在物体边界处发生**跳变**，属于高频量。对图像求导会压制低频、突出跳变，因此**导数的统计量比原始像素统计量更纯粹地反映「光照」信号**。
+> 2. **去强度影响**：光照强度是乘性常量，而 Minkowski 范数 + 求导天然地消除了这个乘性因子（推导中 $e(\lambda)c(\lambda)$ 被提到积分号外），最后得到 $k\mathbf{e}$，形式与原始模型一致。
+> 3. **二阶更鲁棒**：二阶导数对**线性渐变的着色（shading）**不敏感，因此能进一步剔除表面缓慢变化带来的干扰。这也解释了为什么 Gijsenij 的实验中二阶方法的误差分布差异最大、区分度最高。
+
+## 2.4 浅层学习方法（Learning-based / Shallow）
+
+### ① Gamut Mapping 算法
+
+**假设条件**：对于给定的光源，人只能观察到**有限数量的颜色**。再给定光源下可能出现的**有限颜色集**称为**规范色域 C**（canonical gamut）。
+
+**色域（Gamut）**：**马蹄形内的颜色**表示人眼所能看到的**所有颜色**，**与设备无关**（即 CIE xy 色度图）。
+
+**常见色域表**：
+
+| 标准 | R | G | B | White point |
+|---|---|---|---|---|
+| DCI-P3 | (0.68, 0.32) | (0.265, 0.69) | (0.15, 0.06) | (0.3127, 0.3290) |
+| Rec.709 (HDTV) | (0.640, 0.330) | (0.300, 0.600) | (0.150, 0.060) | (0.3127, 0.3290) |
+| Rec.2020 (UHDTV) | (0.708, 0.292) | (0.170, 0.797) | (0.131, 0.046) | (0.3127, 0.3290) |
+
+> 各种色域标准所包含的颜色不同，Rec.2020 和 Rec.709 的颜色范围不同（BT.2020 明显更广）。
+> 参考文献：Gijsenij A, Gevers T, Van De Weijer J. *Generalized gamut mapping using image derivative structures for color constancy*. IJCV, 2010, 86: 127-139.
+
+**基本思路**：给定一幅图像，先对光照做一个候选色度假设，用 Von Kries 对角模型把图像映射到该光照下，检查有多少像素落在规范色域内；落在域内的像素越多（或越靠近中心），假设的光照越可能正确，取使像素几乎全部落入域内且色度最"弱"（距离白点最近）的候选光照。
+
+### ② 浅层神经网络算法
+
+**输入表示**：**rg 色度**（去掉强度信息，降为二维平面）
+
+$$
+r = \frac{R}{R+G+B}, \qquad g = \frac{G}{R+G+B}, \qquad b = 1 - r - g
+$$
+
+**网络结构**：输入层 → 隐层（**二值化**激活）→ 输出（光照色度）。
+
+**要点**：输入是图像在 rg 色度图上的**直方图/分布**，而不是原始像素，因为光照估计只关心色度。
+
+> **思考题（PPT 标红提问）：「为什么二值化？」**
+>
+> 可能答题方向：
+> 1. **色度分布的本质是稀疏/有界支撑**：给定光照下场景的色度只落在 rg 平面上一小块区域，二值化相当于把连续分布转成"落在哪个格子里"的**占据直方图**，对 δ 分布估计更鲁棒。
+> 2. **对强度/曝光变化不变**：二值化只保留"有没有响应"，丢掉强度，避免不同曝光/动态范围下的梯度差异。
+> 3. **计算与硬件友好**：早期浅层网络在嵌入式平台上运行，二值权重/激活可用位运算替代乘法，实现极低功耗，且相当于一个很强的正则化，防止小样本过拟合。
+> 4. **模拟视网膜感受野的"响应有/无"编码**——与生物视觉的开/关通路呼应。
+
+### ③ SVR 算法
+
+**流程**：
+
+```
+输入图像 → 计算 rg 色度（散布在 rg 平面上） → 两个 SVR 分别回归 → r, g
+                                        ↓
+                                  L = R + G + B（亮度单独处理）
+```
+
+- 用 **SVR_r** 和 **SVR_g** 分别回归光照的 r、g 分量，亮度分量 $L = R+G+B$ 单独估计。
+- 参考文献：W. Xiong, *Estimating illumination chromaticity via support vector regression*, JIST, 2006.
+
+### ④ high-level 场景信息（多线索融合）
+
+**背景问题**：大多数照明估计方法**仅使用单一线索**进行估计，可分为三类：
+
+| 层次 | 线索 |
+|---|---|
+| **low-level** | RGB 颜色分布属性 |
+| **mid-level** | 由从属（gamut/贝叶斯）方法提供的初始光源估计 |
+| **high-level** | 场景内容的知识（语义） |
+
+**多线索光照估计**：将上述**三种类型的线索整合到一个框架**中（同时包括 low-level 颜色特征、mid-level 初始光照和 high-level 图像内容），能够获得比任何单一线索提供更好的光照估计。
+
+- 参考文献：[1] Li B, Xiong W, Hu W, et al. *Multi-cue illumination estimation via a tree-structured group joint sparse representation*. IJCV, 2016, 117: 21-47.
+
+**数据驱动的算法选择**：采用自然图像统计来识别图像**最重要的特征**，根据特征为图像选择合适的 CC 算法或算法的最佳组合。
+
+- 使用 **Weibull 参数化**捕获图像特征；
+- 用 **MoG 分类器**学习 Weibull 参数与图像属性（**边缘数量、纹理数量、信噪比**）之间的**相关性和权重**。
+- 参考文献：[2] Gijsenij A, Gevers T. *Color constancy using natural image statistics and scene semantics*. TPAMI, 2010, 33(4): 687-698.
+
+**Tree-Structured Multi-Cue Joint Sparse Representation 流程**：
+
+```
+测试图像 → 特征提取 → ┌ L: Color（颜色）
+                     ├ M: Initial Estimates（初始估计）
+                     └ H: Scene Content（场景内容）
+              ↓
+        与训练集联合稀疏表示（树结构组稀疏）
+              ↓
+        重建 → 估计光照 → 校正图像
+```
+
+目标函数：
+
+$$
+\arg\min_{W} \left\{ \frac{1}{2}\sum_{k=1}^{K}\left\|y^k - V^k W^k\right\|_2^2 + \gamma \sum_{i=1}^{d}\sum_{j=1}^{n_i}\left\|W_{Q_j^i}\right\|_F \right\}
+$$
+
+**自然图像统计的意义（那张双峰散点图）**：不同场景（红岩、城市建筑、室内、雪地、海滩、绿林、公路……）的 Weibull 参数 $(\beta, \gamma)$ 分布明显不同，二阶方法的误差分布形状差异最大。这说明**图像属性可以预测哪个算法更好**，从而做到「自适应选择算法」。
+
+### ⑤ 小样本 / 排序式学习（TPAMI 2023）
+
+**论文**：Li et al. *Ranking-based Color Constancy with Limited Training Samples*, TPAMI 2023。
+
+**参数量 vs 中位角度误差对比表（要会念）**：
+
+| 方法 | Median Error (A) | # of Parameters | Median Error (B) |
+|---|---|---|---|
+| FC4 | 1.18 | 1.73M | 1.57 |
+| IGTN | 0.92 | 5.19M | 1.24 |
+| CLCC | 0.92 | 500M | 1.31 |
+| **RCC_C** | **1.20** | **2115 (0.0021M)** | **1.43** |
+
+**结论（重要论点）**：**不是参数越多越好**。RCC_C 只用了 2115 个参数（比 CLCC 少 23 万倍），误差却与 5M 参数的 IGTN 和 500M 参数的 CLCC 处于同一量级。这说明好的假设/损失（排序式）比堆参数更关键。
+
+## 2.5 深度学习方法
+
+### ① Color Constancy Using a CNN
+
+**网络结构（会画方块图）**：
+
+```
+Input (图像)
+  → C1: 55×55×96   (卷积)
+  → C2: 27×27×96   (池化)
+  → C3: 13×13×384
+  → C4: 13×13×256
+  → C5: 13×13×256
+  → F6: 4096       (全连接)
+  → F7: 4096
+  → F8: Output: e_R, e_G, e_B
+```
+
+**要点**：输出是 **3 维光照向量**（回归任务），不是分类标签。训练用角度误差或余弦损失。
+
+### ② FC⁴（Fully Convolutional Color Constancy with Confidence-weighted Pooling）★深度方法重点
+
+**要解决的问题**：
+
+- 当推断一个 patch 中的光照颜色时，通常情况下，patch 会包含**很少或者没有语义上下文信息**来帮助推断它的光照；
+- 当 patch 中的物体存在**本真颜色**（inherent color）时，这些信息会帮助估计光照颜色。
+
+**两类 patch 的区分（核心洞察）**：
+
+| 类型 | 表现 | 处理 |
+|---|---|---|
+| **Ambiguous（模糊 patch）** | 黄光照白墙 vs 白光照黄墙——**两种解释都成立，但哪个对？** | 无法确定，**应降权** |
+| **Informative（有信息 patch）** | 黄香蕉在白光下 → 反射率大概是黄色 → 推出白光照；反过来「反射率只能是黄色」的约束 → **更高置信度** | **应加权** |
+
+**原方法的毛病（标红）**：
+
+- 在基于 patch 的 CNN 模型中，这两种类型的 patch 被**平等对待**，使得一些**没有价值的 patch 将噪声注入 CNN** 的训练和推理中；
+- 在许多图像中，**模糊 patch 出现的频率很高**，可能会**削弱更有价值的 patch** 对准确估计光照颜色的影响。
+
+**FC⁴ 的解法**：
+
+```
+输入图像 (w×h×3)
+  ↓
+AlexNet conv1-5（conv/ReLU/max pooling，冻结）
+  ↓ max pooling
+conv6: 6×6×64     ← 随机初始化
+conv7: 1×1×4      ← 随机初始化
+  ↓
+semi-dense feature maps
+  ├→ 置信度图 c_i  (w/32 × h/32 × 1)
+  └→ 逐 patch 光照 p̂_i (w/32 × h/32 × 3)
+  ↓
+Confidence-weighted pooling
+  （逐元素相乘 → summation → normalization）
+  ↓
+全局光照 p̂_g
+  ↓
+恢复图像（restored image，用 Von Kries 对角模型除回去）
+```
+
+**关键模块**：
+
+- **semi-dense**：因为只对 conv6/conv7 做 1×1 卷积，空间分辨率只降 32 倍，保留了局部性，比全图一个向量更精细；
+- **confidence-weighted pooling**：让网络自己学「这个 patch 的光照估计值不值得信」，从而自动抑制 ambiguous patch、放大 informative patch。
+
+**训练信号**：ground truth 光照 vs 估计光照，计算 estimation error。
+
+---
+
+## 2.6 单光照方法的面临问题（承上启下，必背）
+
+1. **统计方法**局限于**统计规律性颜色分布**的场景，且大多数基于统计的方法都受到**固有假设条件**的限制；
+2. **基于学习的方法**可以根据颜色特征预测未知照明条件，但仍受限于**单一照明条件**；
+3. **单光照颜色恒常性**假设场景中**仅存在一种主要光源**，该场景十分理想化，在现实情况中很难达到，因此单光照颜色恒常性**实际应用价值较低**。
+
+> 这三点是第三章存在的理由，答论述题时把这条逻辑链说出来，分数会高很多。
+
+---
+
+# 三、多光照颜色恒常性算法
+
+## 3.1 多光照数据集
+
+### ① LSMI 数据集
+
+**组成**：三个子集（Nikon、Galaxy、Sony），同一场景通过开关不同光源（Light 1/2/3 的 on/off）拍摄。
+
+| 子集 | 场景数 | 两光照图像 | 三光照图像 | 总计 |
+|---|---|---|---|---|
+| Nikon | 955 | 916 | 39 | **1988** |
+| Galaxy | 1125 | 1000 | 125 | **2500** |
+| Sony | 1317 | 1135 | 182 | **2298** |
+
+### ② Lab 数据集
+
+- 包含**四个场景**，在 **17 种**不同的实验室光源下拍摄；
+- 用 **Canon EOS 550D** 和 **Sigma 17-70** 镜头拍摄，所有图像的**光圈和 ISO 设置相同**。
+
+### ③ MIMO 数据集
+
+- 由**实验室部分**（在受控环境下、在封闭房间内拍摄的图像）和**真实世界部分**（在各种其他环境中拍摄的图像）组成。
+
+### 核心难点（标红）
+
+**现实场景中大多由多种颜色、位置、强度不同的光照组成，场景更加复杂，无法直接估计场景中的光照颜色。**
+
+## 3.2 扩展方法（Extending single-illuminant algorithms）
+
+> **共同思路（标红原话）**：**将多光照场景划分为多个不重叠区域，将每个区域视为单光照场景，估计场景中的光照颜色。**
+
+### ① Cheng et al., CVPR 2016（Two illuminant estimation and user correction preference）
+
+**流程**：
+
+```
+(a) 全局估计：
+    - 全局特征 → Multiple regression trees 光照估计
+    - 四个特征 f1~f4：average color / brightest color / dominant color / chromaticity mode
+    - cross-feature consensus（交叉特征一致性）检验 → 保留可靠的树 → median → 全局光照
+(b) 切分：
+    - 图像被均匀地分为 24 个子图
+    - 在每个子图中判断光照颜色是否与候选点相似
+(c) 可靠性验证：
+    - 判断每个局部子图能否给出 reliable estimate
+    - 无 cross-feature consensus 的 → No reliable estimate（红色×）
+(d) 聚类与校正：
+    - 最终保留的结果生成可靠的一个或两个簇，用于光源估计
+    - 由 illuminant 1 / illuminant 2 分别校正 → 输出两张校正图像
+```
+
+**关键参数**：**24 个子图**（要记住这个数）。
+
+- 参考文献：Cheng D, Abdelhameed A, Price B, et al. *Two illuminant estimation and user correction preference*. CVPR, 2016: 469-477.
+
+### ② Gijsenij et al., TIP 2011（Color constancy for multiple light sources）
+
+**三种划分方式**：
+
+| 方式 | 说明 |
+|---|---|
+| **Grid-based Sampling（基于网格）** | 把图像切成规则网格小块 |
+| **Keypoint-based Sampling（基于关键点）** | 在关键点周围取圆形区域 |
+| **Segmentation-based Sampling（基于分割）** | 按图像分割得到的区域取块，贴合物体边界 |
+
+**五步流程**：
+
+```
+输入图像
+  → 1. Sampling（三种方式之一）
+  → 2. Estimation & Combination（在各区域估计光照并在 rg 平面上聚类）
+  → 3. Combination（合并为若干簇）
+  → 4. Back-projection（把每个簇的光照反投影到图像平面，得到光照图）
+  → 5. Color correction（逐区域用 Von Kries 校正）
+```
+
+- 参考文献：Gijsenij A, Lu R, Gevers T. *Color constancy for multiple light sources*. IEEE TIP, 2011, 21(2): 697-707.
+
+### ③ 局部 CNN 方法
+
+**流程**：
+
+```
+Test:
+输入图像 (w×h)
+  → Patch subdivision（切 patch 网格）
+  → CNN（每 patch 估计局部光照）
+  → Local illuminant estimate（网格化的光照向量）
+  → 2D KDE（核密度估计） + peak(s) identification（找出有几个光源、各是什么色度）
+  → Illuminant back-projection（反投影到图像平面，得到逐像素光照图）
+  → Distance Transform & regressor support size（控制每个局部回归器的支持域大小）
+  → Refined illuminant estimate（在支持域内重新精化）
+  → Corrected image
+
+Training:
+  - Training (per patch)：训练 patch 及其光照 gt → 逐 patch 估计
+  - Training (per image)：图像级别的局部光照估计 + 全局 gt → Local regressor 学习如何从局部估计组合出图像级估计
+```
+
+### ④ 超像素方法及其问题
+
+**思路**：将图像分割为颜色大致相似的**超像素**（superpixel），每个超像素视为一个近似单光照的小区域。
+
+**三个问题（标红，像考点）**：
+
+1. **可用的单光照估计方法有限**；
+2. **边缘像素光照无法处理**；
+3. **划分区域不准确**。
+
+- 参考文献：Bleier M, Riess C, Beigpour S, et al. *Color constancy and non-uniform illumination: Can existing algorithms work?* ICCV Workshops, 2011: 774-781.
+
+## 3.3 特定方法（Dedicated methods，端到端）
+
+> 与「扩展方法」的区别：扩展方法是「先估光照再除」的两步走；特定方法是**为多光照场景专门设计的网络，直接输出校正图像或光照图**。
+
+### ① MIMT（Multi-Illuminant Color Constancy via Multi-Task Local Surface and Light Color Learning）
+
+**核心思想**：融合**多任务学习的 U-Net 深度模型**，**直接预测矫正图像**。
+
+**结构**：
+
+```
+输入图像
+  → Encoder（4 个 Encoder Block）
+  → Middle Block
+  → 三个分支：
+     ├→ Prim. Decoder → Output Image        （主任务：校正图像，L1 / LMAE 损失）
+     ├→ Aux. Decoder → Achromatic Pixel Detection（辅助任务1：无彩色像素检测，L_A-sup, L_A-cons）
+     └→ Aux. Decoder → Surface Color Similarity  （辅助任务2：表面颜色相似性，L_S-sup, L_S-cons）
+  → 与 Ground Truth 对比（L_pres）
+
+Block 内部：
+  Encoder Block = ResNet Block + ResNet Block + Normalization Layer + Down Sampling
+  Decoder Block = Up Sampling + Normalization Layer + ResNet Block + ResNet Block
+  Middle Block  = ResNet Block + Convolutional Projection Layer + Multi-Head Attention(Q,K,V) + Normalization Layer + ResNet Block
+```
+
+**两个辅助任务的物理含义（答题加分点）**：
+
+- **Achromatic Pixel Detection**：无彩色（灰/白/黑）像素的反射率已知就近似为 1，因此它们是最可靠的光照线索；
+- **Surface Color Similarity**：同一表面在各处的反射率应该一致，这是**局部光照平滑 + 分段一致**的先验。
+
+这两个辅助任务本质上是把「第二章里的 White Patch 假设」和「朗伯特表面一致性」当作自监督信号注入网络。
+
+- 参考文献：Li S, Wang J, Brown M S, et al. *MIMT: Multi-Illuminant Color Constancy via Multi-Task Local Surface and Light Color Learning*. arXiv:2211.08772, 2022.
+
+### ② Self-Supervised Multi-Illumination Color Constancy
+
+**动机**：多光照场景的真值（每像素光照图）极难标注，因此用自监督 + 蒸馏。
+
+**三阶段框架**：
+
+| 阶段 | 名称 | 内容 |
+|---|---|---|
+| **(A)** | **Self-Supervised Pre-training（自监督预训练）** | **Light Normalization**：Distorted Images → Normalized Images（学习光照颜色上下文 Lighting Color Context）；**Colorization**：Grayscale Images → Colored Images（学习本征颜色 Inherent Color） |
+| **(B)** | **Multi-Illuminant CC Task（多光照颜色恒常任务）** | 在**复杂光照场景**的图像上训练，模型需要捕捉 **Spatial Diversity（空间多样性）** 与 **Color Sensitivity（颜色敏感性）** |
+| **(C)** | **Knowledge Distillation（知识蒸馏）** | **Teacher**：多光照 CC 模型（Transformer / U-Net 特征）；**Student**：**HDRNet**（可部署到 ISP 端）；特征对齐分两类：**Heterogeneous（异构）→ Dimension-wise Distillation（维度蒸馏）**、**Homogeneous（同构）→ Channel-wise Distillation（通道蒸馏）** |
+
+**图例说明**：Inter-reflection（互反射）、$L_1, L_2, L_3$ 为三个光源。
+
+**答题要点**：
+
+- 为什么要自监督？多光照真值难获取；
+- 为什么要蒸馏？Teacher 太重（Transformer），要部署到手机 ISP 里必须换成 HDRNet 这样的轻量网络；
+- 为什么要区分 heterogeneous/homogeneous？Teacher 和 Student 的特征维度和结构不同，不能直接做逐元素对齐。
+
+---
+
+# 四、任务扩展
+
+## 4.1 水下图像颜色恒常性
+
+**三个概念的区分（易混，务必分清）**：
+
+| 概念 | 范围 |
+|---|---|
+| **水下图像增强** | 提高水下图像的**可见性**（**颜色调整 + 图像清晰化**） |
+| **水下图像颜色恒常性** | **只考虑颜色矫正结果** |
+
+**矫正颜色面临的挑战（标红，必背）**：
+
+> **颜色退化**：与蓝光和绿光相比，**红色和橙色光的波长被水吸收的速度要快得多**，因此水下的图像通常以**蓝绿色调**出现。
+
+**结论**：水下场景可以看成一个「单光源但光源是蓝绿色、且随深度衰减」的强色偏场景，所以颜色恒常性算法（尤其是基于物理模型的）可以直接迁移。
+
+## 4.2 阴影去除
+
+**核心论断（两句原话，背下来）**：
+
+> 1. **阴影去除任务可以看作是多光源颜色恒常性问题**：局限于**非阴影区域的直射光（光源一）** + **遍布整个场景的散射光（光源二）**。
+> 2. **阴影去除的过程，可以看作是光照颜色归一化的过程。**
+
+**理解**：阴影区只有环境散射光（偏蓝），非阴影区是直射光 + 散射光，因此阴影就是「两种不同色温光照叠加造成的色偏」。把两处的光照颜色都估计出来并归一化到同一白光，阴影自然就消失了。
+
+---
+
+# 五、PPT 上的思考题（老师留的问号，很可能被问）
+
+1. **「为什么边缘（Edge）更好？」**
+   → 见 §2.3 ④ 后的答题要点（低频压制 / 乘性强度消除 / 二阶对 shading 鲁棒）。
+
+2. **「为什么二值化？」（浅层 NN 输入二值化）**
+   → 见 §2.4 ② 后的答题要点（稀疏有界分布 / 对强度不变 / 硬件友好 + 正则化 / 生物启发的开-关通路）。
+
+3. **「草莓蛋糕图中没有红色像素，为什么看起来是红的？」**
+   → 大脑的颜色恒常机制根据整体偏青的照明推断光源色温，先做「白平衡」再感知，因此草莓被感知为红色。这也是颜色恒常性的经典心理物理学证据。
+
+4. **「裙子是什么颜色？」**
+   → 同一张图存在两种合理的光照解释（见 FC⁴ 的 ambiguous patch），大脑对光照先验假设不同 → 感知结果不同。
+
+---
+
+# 六、复习优先级（时间紧就按这个顺序）
+
+## 第一梯队：必须能默写 / 推导
+
+- [ ] 朗伯特成像方程 $f(X)=\int_\omega e(\lambda)S(X,\lambda)c(\lambda)d\lambda$ 及符号含义
+- [ ] 病态性论证：$e(\lambda)$、$c(\lambda)$ 无法定量描述 → 无进一步假设则不可解
+- [ ] Von Kries 对角矩阵公式
+- [ ] 角度误差公式（含 $180^\circ/\pi$ 转换）
+- [ ] Grey World 的完整推导（三步：代入、提出 $e(\lambda)c(\lambda)$、得到 $k\mathbf{e}$）
+- [ ] SoG 通式 + $p=1$ / $p=\infty$ 两个退化
+- [ ] Grey Edge 通式 + 三个上标 $n,p,\sigma$ 的含义
+
+## 第二梯队：必须能对比阐述
+
+- [ ] 四个统计方法的「假设 + 公式 + 局限」表格
+- [ ] 单光照三大困境（统计受假设限制 / 学习受单一光照限制 / 单光照假设不现实）
+- [ ] 扩展方法 vs 特定方法的区别
+- [ ] 多光照三种划图方式（grid / keypoint / segmentation）及超像素法的三个问题
+- [ ] FC⁴ 的 ambiguous vs informative patch + confidence-weighted pooling
+
+## 第三梯队：记住数字和名字
+
+- [ ] 数据集：**321 / 11000 / 1736 / 568**；LSMI 的 **1988 / 2500 / 2298**；Lab 的 4 场景 × 17 光源；Cheng 的 **24 子图**
+- [ ] 色温：红最低、蓝最高；标准白光 6500K
+- [ ] 小人名：Brian Funt（SFU Lab / Grey-ball / MaxRGB 2010）、Gehler-Shi（Color Checker）、Gijsenij & Gevers（Weibull + MoG，TPAMI 2010）、Li B & Xiong W（多线索，IJCV 2016 / TPAMI 2023）
+- [ ] ISP 中 AWB 的位置：AFE 之后、demosaic 之前
+
+## 第四梯队：两个延伸任务
+
+- [ ] 水下：颜色退化（红橙被吸收最快）→ 蓝绿色调
+- [ ] 阴影：= 双光源（直射光 + 散射光）；去除过程 = 光照颜色归一化
+
+---
+
+# 附：一句话速记表
+
+| 概念 | 一句话 |
+|---|---|
+| 颜色恒常性 | 光照变了，对表面颜色的知觉不变 |
+| 计算目的 | 消除光照影响，得到与光照无关的表面颜色特性 |
+| 白平衡 | 相机版的颜色恒常，去除色偏 |
+| 色温 | 红最低、蓝最高；标准白光 6500K |
+| 朗伯特模型 | 各方向反射强度相同（理想漫反射） |
+| 病态性 | $e(\lambda)$、$c(\lambda)$ 不可定量描述 → 不可解 |
+| Von Kries | 三通道独立对角缩放 |
+| 角度误差 | 只看方向、不看强度；理想为 0 |
+| Grey World | 平均反射无色差 |
+| White Patch | 最亮点 = 白表面 = 光照颜色 |
+| SoG | Minkowski 范数统一 GW 和 WP |
+| Grey Edge | 平均反射**差**无色差，导数更纯 |
+| Gamut | 给定光源下颜色只落在规范色域内 |
+| FC⁴ | 模糊 patch 降权，有信息 patch 加权 |
+| 多光照扩展 | 切块 → 当单光照 → 逐块估 → 反投影 |
+| MIMT | 多任务 U-Net 直接出校正图 |
+| 水下 | 红橙被水吸收快 → 蓝绿偏色 |
+| 阴影 | 双光源问题，去除 = 光照颜色归一化 |
