@@ -108,53 +108,6 @@ Object queries 是 $`N\times256`$ 的
 
 *图 4　每个 Ground-Truth 恰好分到一个 query，Query 3 和 Query 4 没有分到物体，被归到 $`\varnothing`$。（课件第 138 页）*
 
-### 8. 匹配 cost 怎样构造
-
-匈牙利匹配策略的做法是
-**构造匹配 cost，选取 cost 最低的分配方案**
-。课件把 cost 拆成两项来讲。
-
-**分类 cost** 
-是下面这一项：
-
-```math
--\mathbb{1}_{\{c_i\neq\varnothing\}}\,\hat p_{\sigma(i)}(c_i)
-```
-
-当预测与真实物体的匹配概率 $`\hat p_{\sigma(i)}(c_i)`$ 越大时，分类 cost 越小；为 $`\varnothing`$ 时，cost 为 0。
-
-**回归 cost** 
-是另一项：
-
-```math
-\mathbb{1}_{\{c_i\neq\varnothing\}}\,
-\mathcal L_{\text{box}}\bigl(b_i,\hat b_{\sigma(i)}\bigr),
-```
-
-其中
-
-```math
-\mathcal L_{\text{box}}=
-\lambda_{\text{iou}}\mathcal L_{\text{iou}}\bigl(b_i,\hat b_{\sigma(i)}\bigr)
-+\lambda_{L1}\lVert b_i-\hat b_{\sigma(i)}\rVert_1 .
-```
-
-回归 cost 由两部分组成：
-**中心坐标的 L1 距离**
-和
-**框之间的交并比（IoU）**
-；为 $`\varnothing`$ 时，cost 为 0。$`\hat b_{\sigma(i)}`$ 是直接预测的中心点坐标和距离。
-
-### 9. 训练中的现象
-
-课件用一张训练过程的图说明：queries 训练初期
-**抖动明显**
-，Ground-Truth 和 query 的对应关系不断变化。这是后面 DN-DETR 要解决的问题。
-
-![训练过程中 query 与 Ground-Truth 的对应关系不断变化](images/ch09-detr-query-jitter.png)
-
-*图 5　同一张图上，query 框（Qu.12、Qu.19）与真实框（Gt.0、Gt.1）反复重新配对，这就是"抖动"。（课件第 141 页）*
-
 ## 二、Deformable DETR：让注意力只看向少数位置
 
 ### 1. DETR 的两个缺陷与原因
