@@ -2,7 +2,9 @@
 
 对应课件「DETR – DEtection TRansformer」到「DETR 后续改进」，PDF 第 129–153 页（页码为 PDF 页序）。
 
-这一节讲的是目标检测里一条与 CNN 检测器不同的路线：不再依赖 anchor 和 NMS，而是用 Transformer 的编码器–解码器结构，把检测当作**集合预测**来做。课件按 DETR → Deformable DETR → DN-DETR → DINO 的顺序展开，后三者都是针对 DETR 的问题做的改进。
+这一节讲的是目标检测里一条与 CNN 检测器不同的路线：不再依赖 anchor 和 NMS，而是用 Transformer 的编码器–解码器结构，把检测当作
+**集合预测**
+来做。课件按 DETR → Deformable DETR → DN-DETR → DINO 的顺序展开，后三者都是针对 DETR 的问题做的改进。
 
 ## 一、DETR：把检测变成集合预测
 
@@ -10,8 +12,10 @@
 
 课件给出 DETR（DEtection TRansformer）的两个要点：
 
-1. 它是一个**无 anchor、无 NMS** 的 Transformer 目标检测器；
-2. 它的性能、推理时间和 Faster R-CNN 相当。
+1. 它是一个
+2. **无 anchor、无 NMS**
+3.  的 Transformer 目标检测器；
+4. 它的性能、推理时间和 Faster R-CNN 相当。
 
 传统检测器要事先定义大量 anchor，再靠 NMS 去掉重复的框。DETR 直接输出固定数量的预测，预测之间通过一对一匹配来分工，从结构上避开了这两样组件。
 
@@ -24,7 +28,12 @@
 3. **Transformer 解码**：解码器同时接收编码结果和一组 object queries；
 4. **预测回归框和类别**：解码器输出的每个向量各自经过一个 FFN（预测头），得到类别和框。
 
-图中预测头的输出有两种：**class, box**（有物体）和 **no object**（没有物体）。
+图中预测头的输出有两种：
+
+**class, box**
+（有物体）和 
+**no object**
+（没有物体）。
 
 ![DETR 整体框架：backbone、encoder、decoder、prediction heads 四个部分](images/ch09-detr-framework.png)
 
@@ -59,7 +68,9 @@ PE_{(pos,\,2i+1)}=
 
 编码层的输入是**特征序列、位置编码**。结构与标准 Transformer 编码器一致：一层多头自注意力接 Add & Norm，再接 FFN 接 Add & Norm，重复 $`N`$ 次。
 
-课件特别指出与原版 Transformer 编码器不同的一点：**v 中不含位置编码，仅 q、k 中加入位置编码**。query 和 key 带上位置信息用来决定"看哪里"，value 保持纯图像内容，输出特征不会被位置编码混进去。
+课件特别指出与原版 Transformer 编码器不同的一点：
+**v 中不含位置编码，仅 q、k 中加入位置编码**
+。query 和 key 带上位置信息用来决定"看哪里"，value 保持纯图像内容，输出特征不会被位置编码混进去。
 
 ![DETR 编码层结构：多头自注意力、Add & Norm、FFN、Add & Norm](images/ch09-detr-encoder.png)
 
@@ -67,21 +78,31 @@ PE_{(pos,\,2i+1)}=
 
 ### 6. 解码层与 Object Queries
 
-解码层的输入是**编码后的特征序列、位置编码、object queries**。结构上比编码器多一个注意力：object queries 先做一次自注意力，再与编码结果做一次交叉注意力，然后 FFN，同样重复若干层。
+解码层的输入是
+**编码后的特征序列、位置编码、object queries**
+。结构上比编码器多一个注意力：object queries 先做一次自注意力，再与编码结果做一次交叉注意力，然后 FFN，同样重复若干层。
 
-Object queries 的作用是：**在编码后的序列特征中提取所需的图像特征**，这部分特征用于物体的分类和回归。
+Object queries 的作用是：
+**在编码后的序列特征中提取所需的图像特征**
+，这部分特征用于物体的分类和回归。
 
 ![DETR 解码层结构：自注意力、交叉注意力、FFN](images/ch09-detr-decoder.png)
 
 *图 3　Object queries 从最下方进入，先过自注意力，再过与编码结果交互的多头注意力（交叉注意力）。（课件第 135 页）*
 
-Object queries 是 $`N\times256`$ 的**可学习向量**。$`N`$ 是预定义的物体数量，一般为 100。课件点明了这样设计的意义：预测数量被固定为 $`N`$ 个，**限制了特征的数量，因此不需要 NMS 后处理**。
+Object queries 是 $`N\times256`$ 的
+**可学习向量**
+。$`N`$ 是预定义的物体数量，一般为 100。课件点明了这样设计的意义：预测数量被固定为 $`N`$ 个，
+**限制了特征的数量，因此不需要 NMS 后处理**
+。
 
 ### 7. 预测头与一对一匹配
 
 每个 query 提取到的图像特征输入预测头（FFN），得到类别与回归框。
 
-正负样本分配采用**一对一匹配设计**，用的是匈牙利最优匹配策略。课件的示意图里画了 5 个 query 对 3 个真实物体：每个真实物体恰好分到一个 query，剩下没分到的 query 指向一个特殊的 $`\varnothing`$ 类，表示"没有物体"。所以 query 数 $`N`$ 要大于真实物体数 $`m`$。
+正负样本分配采用
+**一对一匹配设计**
+，用的是匈牙利最优匹配策略。课件的示意图里画了 5 个 query 对 3 个真实物体：每个真实物体恰好分到一个 query，剩下没分到的 query 指向一个特殊的 $`\varnothing`$ 类，表示"没有物体"。所以 query 数 $`N`$ 要大于真实物体数 $`m`$。
 
 ![一对一匹配示意图：5 个 query 对 3 个真实物体，多余的指向空类](images/ch09-detr-one-to-one-matching.png)
 
@@ -89,9 +110,12 @@ Object queries 是 $`N\times256`$ 的**可学习向量**。$`N`$ 是预定义的
 
 ### 8. 匹配 cost 怎样构造
 
-匈牙利匹配策略的做法是**构造匹配 cost，选取 cost 最低的分配方案**。课件把 cost 拆成两项来讲。
+匈牙利匹配策略的做法是
+**构造匹配 cost，选取 cost 最低的分配方案**
+。课件把 cost 拆成两项来讲。
 
-**分类 cost** 是下面这一项：
+**分类 cost** 
+是下面这一项：
 
 ```math
 -\mathbb{1}_{\{c_i\neq\varnothing\}}\,\hat p_{\sigma(i)}(c_i)
@@ -99,7 +123,8 @@ Object queries 是 $`N\times256`$ 的**可学习向量**。$`N`$ 是预定义的
 
 当预测与真实物体的匹配概率 $`\hat p_{\sigma(i)}(c_i)`$ 越大时，分类 cost 越小；为 $`\varnothing`$ 时，cost 为 0。
 
-**回归 cost** 是另一项：
+**回归 cost** 
+是另一项：
 
 ```math
 \mathbb{1}_{\{c_i\neq\varnothing\}}\,
@@ -114,11 +139,17 @@ Object queries 是 $`N\times256`$ 的**可学习向量**。$`N`$ 是预定义的
 +\lambda_{L1}\lVert b_i-\hat b_{\sigma(i)}\rVert_1 .
 ```
 
-回归 cost 由两部分组成：**中心坐标的 L1 距离**和**框之间的交并比（IoU）**；为 $`\varnothing`$ 时，cost 为 0。$`\hat b_{\sigma(i)}`$ 是直接预测的中心点坐标和距离。
+回归 cost 由两部分组成：
+**中心坐标的 L1 距离**
+和
+**框之间的交并比（IoU）**
+；为 $`\varnothing`$ 时，cost 为 0。$`\hat b_{\sigma(i)}`$ 是直接预测的中心点坐标和距离。
 
 ### 9. 训练中的现象
 
-课件用一张训练过程的图说明：queries 训练初期**抖动明显**，Ground-Truth 和 query 的对应关系不断变化。这是后面 DN-DETR 要解决的问题。
+课件用一张训练过程的图说明：queries 训练初期
+**抖动明显**
+，Ground-Truth 和 query 的对应关系不断变化。这是后面 DN-DETR 要解决的问题。
 
 ![训练过程中 query 与 Ground-Truth 的对应关系不断变化](images/ch09-detr-query-jitter.png)
 
