@@ -13,7 +13,7 @@
 课件给出 DETR（DEtection TRansformer）的两个要点：
 
 1. 它是一个
-2. **无 anchor、无 NMS**
+   **无 anchor、无 NMS**
    的 Transformer 目标检测器；
 4. 它的性能、推理时间和 Faster R-CNN 相当。
 
