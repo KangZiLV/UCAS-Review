@@ -1,6 +1,6 @@
 # 第九章 目标检测 · 基于 Transformer 的方法复习整理
 
-对应课件「DETR – DEtection TRansformer」到「DETR 后续改进」，PDF 第 129–153 页（页码为 PDF 页序）。
+对应课件「DETR – detection Transformer」到「DETR 后续改进」，PDF 第 129–153 页（页码为 PDF 页序）。
 
 这一节讲的是目标检测里一条与 CNN 检测器不同的路线：不再依赖 anchor 和 NMS，而是用 Transformer 的编码器–解码器结构，把检测当作
 **集合预测**
