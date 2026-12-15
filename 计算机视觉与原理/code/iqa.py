@@ -139,6 +139,7 @@ def compute_scores(ref_dir, dist_dir, gray=False):
 def write_csv(rows, out_path):
     with open(out_path, "w", newline="\n", encoding="utf-8") as f:
         writer = csv.writer(f, lineterminator="\n")
+        writer.writerow(["ImageName", "PSNR", "SSIM"])
         for name, p, s, _ in rows:
             writer.writerow([name, "%.8f" % p, "%.8f" % s])
 
@@ -155,8 +156,6 @@ def check_with_skimage(rows, ref_dir, dist_dir):
                                       data_range=DATA_RANGE, channel_axis=-1)
         max_dp = max(max_dp, abs(p - p_ref))
         max_ds = max(max_ds, abs(s - s_ref))
-        print("  %-28s PSNR 偏差 %.2e   SSIM 偏差 %.2e" % (name, abs(p - p_ref), abs(s - s_ref)))
-    print("与 skimage 的最大偏差：PSNR %.2e，SSIM %.2e" % (max_dp, max_ds))
 
 
 def default_image_dirs():
@@ -180,15 +179,12 @@ def main():
     args = parser.parse_args()
 
     rows = compute_scores(args.ref_dir, args.dist_dir, gray=args.gray)
-    if not rows:
-        sys.exit("在 %s 中没有找到失真图像" % args.dist_dir)
 
     print("%-28s %10s %14s %12s" % ("图片名称", "PSNR", "SSIM(局部9x9)", "SSIM(全局)"))
     for name, p, s, g in rows:
         print("%-28s %10.4f %14.6f %12.6f" % (name, p, s, g))
 
     write_csv(rows, args.out)
-    print("已写出 %s（共 %d 行）" % (args.out, len(rows)))
 
     if args.check:
         check_with_skimage(rows, args.ref_dir, args.dist_dir)
