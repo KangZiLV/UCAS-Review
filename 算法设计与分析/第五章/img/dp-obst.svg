@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 380" width="800" height="380" font-family="Arial, Microsoft YaHei, sans-serif" text-anchor="middle">
+<rect width="800" height="380" fill="#f8fafc" rx="12"/>
+<path d="M350 42 L170 138" stroke="#698093" stroke-width="2"/>
+<path d="M350 42 L530 138" stroke="#698093" stroke-width="2"/>
+<path d="M170 138 L70 234" stroke="#698093" stroke-width="2"/>
+<path d="M170 138 L270 234" stroke="#698093" stroke-width="2"/>
+<path d="M530 138 L430 234" stroke="#698093" stroke-width="2"/>
+<path d="M530 138 L630 234" stroke="#698093" stroke-width="2"/>
+<path d="M630 234 L550 330" stroke="#698093" stroke-width="2"/>
+<path d="M630 234 L710 330" stroke="#698093" stroke-width="2"/>
+<g transform="translate(350 42)"><rect x="-64" y="-29" width="128" height="58" rx="29" fill="#20496a"/><text y="-5" font-size="20" font-weight="bold" fill="white">if</text><text y="17" font-size="14" fill="white">&#26435;&#37325; 3 &#183; &#27604;&#36739; 1 &#27425;</text></g>
+<g transform="translate(170 138)"><rect x="-64" y="-29" width="128" height="58" rx="29" fill="#20496a"/><text y="-5" font-size="20" font-weight="bold" fill="white">do</text><text y="17" font-size="14" fill="white">&#26435;&#37325; 3 &#183; &#27604;&#36739; 2 &#27425;</text></g>
+<g transform="translate(530 138)"><rect x="-64" y="-29" width="128" height="58" rx="29" fill="#20496a"/><text y="-5" font-size="20" font-weight="bold" fill="white">stop</text><text y="17" font-size="14" fill="white">&#26435;&#37325; 1 &#183; &#27604;&#36739; 2 &#27425;</text></g>
+<g transform="translate(70 234)"><rect x="-64" y="-29" width="128" height="58" rx="6" fill="#d9f3eb"/><text y="-5" font-size="20" font-weight="bold" fill="#105950">E0</text><text y="17" font-size="14" fill="#105950">&#26435;&#37325; 1 &#183; &#27604;&#36739; 2 &#27425;</text></g>
+<g transform="translate(270 234)"><rect x="-64" y="-29" width="128" height="58" rx="6" fill="#d9f3eb"/><text y="-5" font-size="20" font-weight="bold" fill="#105950">E1</text><text y="17" font-size="14" fill="#105950">&#26435;&#37325; 3 &#183; &#27604;&#36739; 2 &#27425;</text></g>
+<g transform="translate(430 234)"><rect x="-64" y="-29" width="128" height="58" rx="6" fill="#d9f3eb"/><text y="-5" font-size="20" font-weight="bold" fill="#105950">E2</text><text y="17" font-size="14" fill="#105950">&#26435;&#37325; 2 &#183; &#27604;&#36739; 2 &#27425;</text></g>
+<g transform="translate(630 234)"><rect x="-64" y="-29" width="128" height="58" rx="29" fill="#20496a"/><text y="-5" font-size="20" font-weight="bold" fill="white">then</text><text y="17" font-size="14" fill="white">&#26435;&#37325; 1 &#183; &#27604;&#36739; 3 &#27425;</text></g>
+<g transform="translate(550 330)"><rect x="-64" y="-29" width="128" height="58" rx="6" fill="#d9f3eb"/><text y="-5" font-size="20" font-weight="bold" fill="#105950">E3</text><text y="17" font-size="14" fill="#105950">&#26435;&#37325; 1 &#183; &#27604;&#36739; 3 &#27425;</text></g>
+<g transform="translate(710 330)"><rect x="-64" y="-29" width="128" height="58" rx="6" fill="#d9f3eb"/><text y="-5" font-size="20" font-weight="bold" fill="#105950">E4</text><text y="17" font-size="14" fill="#105950">&#26435;&#37325; 1 &#183; &#27604;&#36739; 3 &#27425;</text></g>
+</svg>
